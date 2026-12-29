@@ -2,8 +2,8 @@ import typing
 
 from .tlb import TlbScheme, TlbError
 from .account import ShardAccount, AccountBlock
-from .utils import MerkleUpdate, deserialize_shard_hashes, uint64_to_int64
-from ..boc import Slice, Cell, Builder
+from .utils import MerkleUpdate, CompactMerkleUpdate, deserialize_shard_hashes, uint64_to_int64
+from ..boc import Slice, Cell, CellTypes, Builder
 from ..boc.hashmap.hashmap import HashMap
 
 
@@ -18,10 +18,11 @@ class Block(TlbScheme):
     """
     block#11ef55aa global_id:int32
     info:^BlockInfo value_flow:^ValueFlow
-    state_update:^(MERKLE_UPDATE ShardState)
+    state_update:^Cell  // ^(MERKLE_UPDATE ShardState) or ^(CompactMerkleUpdate ShardState)
     extra:^BlockExtra = Block;
     """
-    def __init__(self, global_id: int, info: "BlockInfo", value_flow: "ValueFlow", state_update: MerkleUpdate, extra: "BlockExtra"):
+    def __init__(self, global_id: int, info: "BlockInfo", value_flow: "ValueFlow",
+                 state_update: typing.Union[MerkleUpdate, CompactMerkleUpdate, None], extra: "BlockExtra"):
         self.global_id = global_id
         self.info = info
         self.value_flow = value_flow
@@ -40,7 +41,9 @@ class Block(TlbScheme):
         global_id = cell_slice.load_int(32)
         info = BlockInfo.deserialize(cell_slice.load_ref().begin_parse())
         value_flow = ValueFlow.deserialize(cell_slice.load_ref().begin_parse())
-        state_update = MerkleUpdate.deserialize(cell_slice.load_ref(), ShardState.deserialize)
+        update_cell = cell_slice.load_ref()
+        update_scheme = CompactMerkleUpdate if update_cell.type_ == CellTypes.ordinary else MerkleUpdate
+        state_update = update_scheme.deserialize(update_cell, ShardState.deserialize)
         extra = BlockExtra.deserialize(cell_slice.load_ref().begin_parse())
 
         return cls(global_id, info, value_flow, state_update, extra)
@@ -49,7 +52,7 @@ class Block(TlbScheme):
 class BlockInfo(TlbScheme):
     """
     block_info#9bc7a987 version:uint32 not_master:(## 1) after_merge:(## 1) before_split:(## 1)  after_split:(## 1)
-    want_split:Bool want_merge:Bool key_block:Bool vert_seqno_incr:(## 1) flags:(## 8) { flags <= 1 }
+    want_split:Bool want_merge:Bool key_block:Bool vert_seqno_incr:(## 1) flags:(## 8) { flags <= 3 }
     seq_no:# vert_seq_no:# { vert_seq_no >= vert_seqno_incr } { prev_seq_no:# } { ~prev_seq_no + 1 = seq_no }
     shard:ShardIdent gen_utime:uint32 start_lt:uint64 end_lt:uint64
     gen_validator_list_hash_short:uint32 gen_catchain_seqno:uint32
@@ -68,8 +71,8 @@ class BlockInfo(TlbScheme):
         self.key_block = cell_slice.load_bool()
         self.vert_seqno_incr = cell_slice.load_bit()
         self.flags = cell_slice.load_uint(8)
-        if not (self.flags <= 1):
-            raise BlockError(f'deserialization error: flags = {self.flags} > 1')
+        if not (self.flags <= 3):
+            raise BlockError(f'deserialization error: flags = {self.flags} > 3')
         self.seqno = cell_slice.load_uint(32)
         self.vert_seqno = cell_slice.load_uint(32)
         if not (self.vert_seqno >= self.vert_seqno_incr):
