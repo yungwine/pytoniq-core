@@ -54,6 +54,8 @@ class HashUpdate(TlbScheme):
 
     @classmethod
     def deserialize(cls, cell_slice: Slice):
+        if cell_slice.is_special():
+            return None
         tag = cell_slice.load_bytes(1)[:1]
         if tag != b'r':
             raise TlbError(f'HashUpdate deserialization error: unexpected tag {tag}')
