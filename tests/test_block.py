@@ -105,6 +105,15 @@ def test_invalid_compact_update(block, bit):
         get_new_state_hash(invalid)
 
 
+def test_compact_update_invalid_size(block):
+    update = block[2]
+    extra_bit = Cell(update.bits + update.bits[:1], update.refs)
+    extra_ref = Cell(update.bits, update.refs + update.refs[:1])
+    for invalid in extra_bit, extra_ref:
+        with pytest.raises(TlbError):
+            CompactMerkleUpdate.deserialize(invalid)
+
+
 def test_compact_update_without_proof(block):
     update = block[2]
     for new in update[1][0], pruned_branch(update[1].hash, update[1].get_depth()):
