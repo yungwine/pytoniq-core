@@ -4,6 +4,7 @@ import typing
 
 from ..tlb.block import Block, ShardStateUnsplit
 from ..tlb.config import ValidatorDescr, CatchainConfig, ValidatorSet
+from ..tlb.tlb import TlbError
 from ..tlb.utils import CompactMerkleUpdate
 from ..tl.block import BlockId, BlockIdExt
 from ..crypto.signature import verify_sign
@@ -33,8 +34,11 @@ def check_proof(cell: "Cell", hash_: bytes) -> None:
 def get_new_state_hash(state_update: "Cell") -> bytes:
     if state_update.type_ == CellTypes.merkle_update:
         return state_update[1].get_hash(0)
-    compact_update = CompactMerkleUpdate.deserialize(state_update)
-    if compact_update is None:
+    try:
+        compact_update = CompactMerkleUpdate.deserialize(state_update)
+    except TlbError as e:
+        raise ProofError('Block header proof error: invalid state update') from e
+    if compact_update is None or state_update[1].type_ != CellTypes.merkle_proof:
         raise ProofError('Block header proof error: invalid state update')
     return compact_update.new_hash
 

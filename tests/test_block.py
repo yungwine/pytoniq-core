@@ -41,6 +41,11 @@ def flip_bit(cell: Cell, index: int) -> Cell:
     return Cell(bits, cell.refs, cell.type_)
 
 
+def pruned_branch(hash_: bytes, depth: int) -> Cell:
+    bits = begin_cell().store_uint(0x0101, 16).store_bytes(hash_).store_uint(depth, 16).end_cell().bits
+    return Cell(bits, [], CellTypes.pruned_branch)
+
+
 @pytest.fixture
 def block() -> Cell:
     return Cell.one_from_boc(BLOCK)
@@ -64,6 +69,27 @@ def test_compact_shard_proof():
     assert check_shard_proof(SHARD_PROOF, MC_BLOCK_ID, SHARD_BLOCK_ID) is not None
 
 
+def test_merkle_update_block(block):
+    # the same block in the format used before version 19
+    update = CompactMerkleUpdate.deserialize(block[2])
+    old_update = Cell(block[2].bits, [pruned_branch(update.old_hash, update.old_depth), block[2][1][0]], CellTypes.merkle_update)
+    old_block = replace_ref(replace_ref(block, 0, flip_bit(block[0], 72 + 6)), 2, old_update)
+
+    result = Block.deserialize(old_block.begin_parse())
+    assert result.info.flags == 1
+    assert isinstance(result.state_update, MerkleUpdate)
+    assert result.state_update.new.shard_state_unsplit.seq_no == BLOCK_ID.seqno
+    assert check_block_header_proof(old_block, old_block.hash, True) == update.new_hash
+
+
+def test_block_with_pruned_update(block):
+    pruned_block = replace_ref(block, 2, pruned_branch(block[2].hash, block[2].get_depth()))
+    assert pruned_block.get_hash(0) == BLOCK_ID.root_hash
+    assert Block.deserialize(pruned_block.begin_parse()).state_update is None
+    with pytest.raises(ProofError):
+        check_block_header_proof(pruned_block, BLOCK_ID.root_hash, True)
+
+
 def test_unknown_flags(block):
     info = flip_bit(block[0], 72 + 5)
     with pytest.raises(TlbError):
@@ -72,14 +98,18 @@ def test_unknown_flags(block):
 
 @pytest.mark.parametrize('bit', [0, 8 + 256, 8 + 512 + 16], ids=['tag', 'new_hash', 'new_depth'])
 def test_invalid_compact_update(block, bit):
+    invalid = flip_bit(block[2], bit)
     with pytest.raises(TlbError):
-        get_new_state_hash(flip_bit(block[2], bit))
+        CompactMerkleUpdate.deserialize(invalid)
+    with pytest.raises(ProofError):
+        get_new_state_hash(invalid)
 
 
 def test_compact_update_without_proof(block):
     update = block[2]
-    with pytest.raises(TlbError):
-        get_new_state_hash(replace_ref(update, 1, update[1][0]))
+    for new in update[1][0], pruned_branch(update[1].hash, update[1].get_depth()):
+        with pytest.raises(ProofError):
+            get_new_state_hash(replace_ref(update, 1, new))
 
 
 def test_merkle_update():
@@ -91,11 +121,3 @@ def test_merkle_update():
     assert isinstance(update, MerkleUpdate)
     assert (update.old, update.new) == (1, 2)
     assert get_new_state_hash(cell) == new.hash
-
-
-def test_state_hash_of_pruned_update():
-    pruned = Cell(begin_cell().store_uint(0x0101, 16).store_bytes(b'\x01' * 32).store_uint(0, 16).end_cell().bits,
-                  [], CellTypes.pruned_branch)
-    assert deserialize_state_update(pruned, lambda cs: cs) is None
-    with pytest.raises(ProofError):
-        get_new_state_hash(pruned)
