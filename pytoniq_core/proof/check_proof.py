@@ -29,14 +29,27 @@ def check_proof(cell: "Cell", hash_: bytes) -> None:
     return
 
 
+# https://github.com/ton-blockchain/ton/blob/master/crypto/vm/cells/CompactMerkleUpdate.cpp
+def _get_new_state_hash(state_update: "Cell") -> bytes:
+    if state_update.type_ == CellTypes.merkle_update:
+        return state_update[1].get_hash(0)
+    # compact_merkle_update#04 {X:Type} old_hash:bits256 new_hash:bits256 old_depth:uint16 new_depth:uint16
+    #   old_compact:^Cell new:^(MERKLE_PROOF X) = CompactMerkleUpdate X;
+    if state_update.type_ != CellTypes.ordinary or len(state_update.bits) != 552 or len(state_update.refs) != 2 \
+            or state_update.data[0] != 4:
+        raise ProofError('Block header proof error: invalid state update')
+    new_hash = state_update.data[33:65]
+    check_proof(state_update[1], new_hash)
+    return new_hash
+
+
 # https://github.com/ton-blockchain/ton/blob/master/crypto/block/check-proof.cpp
 def check_block_header_proof(root_cell: "Cell", block_hash: bytes, store_state_hash=False):
     root_hash = root_cell.get_hash(0)
     if root_hash != block_hash:
         raise ProofError('Block header proof error: hashes unmatch')
     if store_state_hash:
-        state_update = root_cell[2][1]
-        return state_update.get_hash(0)
+        return _get_new_state_hash(root_cell[2])
     return
 
 
