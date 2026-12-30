@@ -121,3 +121,11 @@ def test_not_enough_weight():
     signature_set = simplex_set(candidate, sign(simplex_message(candidate), KEYS[:2]))
     with pytest.raises(ProofError, match='has not been signed'):
         check_block_signatures(NODES, signature_set, BLOCK)
+
+
+def test_duplicate_signature():
+    candidate = ordinary_candidate(BLOCK)
+    with pytest.raises(ProofError, match='duplicate node'):
+        check_block_signatures(NODES, simplex_set(candidate, sign(simplex_message(candidate), KEYS[:1] * 3)), BLOCK)
+    with pytest.raises(ProofError, match='duplicate node'):
+        check_block_signatures(NODES, sign(b'pn\x0b\xc5' + BLOCK.root_hash + BLOCK.file_hash, KEYS[:1] * 3), BLOCK)

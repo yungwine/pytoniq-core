@@ -170,6 +170,7 @@ def check_block_signatures(nodes: typing.List[ValidatorDescr], signatures: typin
 
         node_map[calculate_node_id_short(node.public_key.pubkey)] = node
 
+    signed_nodes = set()
     i = 0
     for sig in signatures:
         node_id = bytes.fromhex(sig['node_id_short'])
@@ -178,6 +179,10 @@ def check_block_signatures(nodes: typing.List[ValidatorDescr], signatures: typin
 
         if node is None:
             raise ProofError('cannot find node_id_short in validator list')
+
+        if node_id in signed_nodes:
+            raise ProofError('duplicate node in signature set')
+        signed_nodes.add(node_id)
 
         result = verify_sign(public_key=node.public_key.pubkey, signed_message=to_sign, signature=sig['signature'])
 
