@@ -128,14 +128,16 @@ def get_tl_schemas() -> TlSchemas:
 
 # https://github.com/ton-blockchain/ton/blob/master/crypto/block/signature-set.cpp
 def get_simplex_data_to_sign(signature_set: dict, blk: BlockIdExt) -> bytes:
+    schemas = get_tl_schemas()
     candidate = signature_set['candidate']
+    if isinstance(candidate, bytes):
+        candidate, _ = schemas.deserialize(candidate)
     if not isinstance(candidate, dict) or candidate.get('@type') not in ('consensus.candidateHashDataOrdinary',
                                                                          'consensus.candidateHashDataEmpty'):
         raise ProofError('invalid candidate in simplex signature set')
     if BlockIdExt.from_dict(candidate['block']) != blk:
         raise ProofError('candidate block mismatch in simplex signature set')
 
-    schemas = get_tl_schemas()
     candidate_hash = hashlib.sha256(schemas.serialize(candidate['@type'], candidate)).hexdigest()
     vote = {
         '@type': 'consensus.simplex.finalizeVote',

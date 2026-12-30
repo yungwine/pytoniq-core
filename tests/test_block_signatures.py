@@ -75,6 +75,16 @@ def test_simplex(make_candidate):
     check_block_signatures(NODES, simplex_set(candidate, sign(simplex_message(candidate), KEYS[:3])), BLOCK)
 
 
+@pytest.mark.parametrize('make_candidate', [ordinary_candidate, first_candidate, empty_candidate])
+def test_simplex_raw_candidate(make_candidate):
+    candidate = make_candidate(BLOCK)
+    signature_set = simplex_set(candidate, sign(simplex_message(candidate), KEYS[:3]))
+    signature_set['candidate'] = candidate
+    check_block_signatures(NODES, signature_set, BLOCK)
+    with pytest.raises(ProofError, match='candidate block mismatch'):
+        check_block_signatures(NODES, signature_set, OTHER_BLOCK)
+
+
 def test_simplex_other_block():
     candidate = ordinary_candidate(OTHER_BLOCK)
     signature_set = simplex_set(candidate, sign(simplex_message(candidate), KEYS))
