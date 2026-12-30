@@ -25,12 +25,12 @@ def ext_blk_ref(seqno: int) -> Cell:
             .end_cell())
 
 
-def block_info(prev_ref: Cell, after_merge: int = 0, prev_vert_ref: Cell = None) -> Cell:
+def block_info(prev_ref: Cell, after_merge: int = 0, prev_vert_ref: Cell = None, master_ref: Cell = None) -> Cell:
     vert = int(prev_vert_ref is not None)
     builder = (Builder()
                .store_bytes(b'\x9b\xc7\xa9\x87')
                .store_uint(0, 32)  # version
-               .store_bit_int(0)  # not_master
+               .store_bit_int(int(master_ref is not None))  # not_master
                .store_bit_int(after_merge)
                .store_bits('00000')  # before_split .. key_block
                .store_bit_int(vert)  # vert_seqno_incr
@@ -47,8 +47,10 @@ def block_info(prev_ref: Cell, after_merge: int = 0, prev_vert_ref: Cell = None)
                .store_uint(0, 32)
                .store_uint(0, 32)
                .store_uint(0, 32)
-               .store_uint(77, 32)  # prev_key_block_seqno
-               .store_ref(prev_ref))
+               .store_uint(77, 32))  # prev_key_block_seqno
+    if master_ref is not None:
+        builder.store_ref(master_ref)
+    builder.store_ref(prev_ref)
     if prev_vert_ref is not None:
         builder.store_ref(prev_vert_ref)
     return builder.end_cell()
@@ -91,6 +93,29 @@ def test_block_info_pruned_prev_vert_ref():
     info = BlockInfo.deserialize(block_info(ext_blk_ref(100), prev_vert_ref=prune(ext_blk_ref(50))).begin_parse())
     assert info.prev_ref.prev.seqno == 100
     assert info.prev_vert_ref is None
+
+
+@pytest.mark.parametrize('pruned', ['prev1', 'prev2'])
+def test_block_info_pruned_merge_ref(pruned):
+    refs = {'prev1': ext_blk_ref(100), 'prev2': ext_blk_ref(99)}
+    refs[pruned] = prune(refs[pruned])
+    prev = Builder().store_ref(refs['prev1']).store_ref(refs['prev2']).end_cell()
+
+    prev_ref = BlockInfo.deserialize(block_info(prev, after_merge=1).begin_parse()).prev_ref
+    assert getattr(prev_ref, pruned) is None
+    if pruned == 'prev1':
+        assert prev_ref.prev2.seqno == 99
+    else:
+        assert prev_ref.prev1.seqno == 100
+
+
+def test_block_info_master_ref():
+    info = BlockInfo.deserialize(block_info(ext_blk_ref(100), master_ref=ext_blk_ref(50)).begin_parse())
+    assert info.master_ref.master.seqno == 50
+
+    info = BlockInfo.deserialize(block_info(ext_blk_ref(100), master_ref=prune(ext_blk_ref(50))).begin_parse())
+    assert info.master_ref is None
+    assert info.prev_ref.prev.seqno == 100
 
 
 def test_account_block_state_update():

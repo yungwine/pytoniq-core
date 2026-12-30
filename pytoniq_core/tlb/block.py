@@ -170,6 +170,8 @@ class BlkMasterInfo(TlbScheme):
 
     @classmethod
     def deserialize(cls, cell_slice: Slice):
+        if cell_slice.is_special():
+            return None
         return cls(ExtBlkRef.deserialize(cell_slice))
 
 
@@ -221,6 +223,8 @@ class ExtBlkRef(TlbScheme):
 
     @classmethod
     def deserialize(cls, cell_slice: Slice):
+        if cell_slice.is_special():
+            return None
         return cls(cell_slice)
 
 
