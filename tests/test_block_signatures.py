@@ -84,6 +84,10 @@ def test_simplex_raw_candidate(make_candidate):
     with pytest.raises(ProofError, match='candidate block mismatch'):
         check_block_signatures(NODES, signature_set, OTHER_BLOCK)
 
+    signature_set['candidate'] = candidate + b'\x00' * 4
+    with pytest.raises(ProofError, match='invalid candidate'):
+        check_block_signatures(NODES, signature_set, BLOCK)
+
 
 def test_simplex_other_block():
     candidate = ordinary_candidate(OTHER_BLOCK)

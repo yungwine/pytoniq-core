@@ -131,7 +131,10 @@ def get_simplex_data_to_sign(signature_set: dict, blk: BlockIdExt) -> bytes:
     schemas = get_tl_schemas()
     candidate = signature_set['candidate']
     if isinstance(candidate, bytes):
-        candidate, _ = schemas.deserialize(candidate)
+        candidate_len = len(candidate)
+        candidate, parsed_len = schemas.deserialize(candidate)
+        if parsed_len != candidate_len:
+            raise ProofError('invalid candidate in simplex signature set')
     if not isinstance(candidate, dict) or candidate.get('@type') not in ('consensus.candidateHashDataOrdinary',
                                                                          'consensus.candidateHashDataEmpty'):
         raise ProofError('invalid candidate in simplex signature set')
