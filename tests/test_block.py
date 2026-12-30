@@ -1,3 +1,5 @@
+import base64
+
 import pytest
 
 from pytoniq_core.boc import Cell, begin_cell
@@ -67,6 +69,15 @@ def test_compact_shard_proof():
     header, state = Cell.from_boc(SHARD_PROOF)
     assert check_block_header_proof(header[0], MC_BLOCK_ID.root_hash, True) == state[0].get_hash(0)
     assert check_shard_proof(SHARD_PROOF, MC_BLOCK_ID, SHARD_BLOCK_ID) is not None
+
+
+@pytest.mark.parametrize('prefix', ['11ef55aa', '9bc7a987', '04059d74697fc6bc0b'], ids=['block', 'block_info', 'state_update'])
+def test_invalid_shard_proof(prefix):
+    prefix = bytes.fromhex(prefix)
+    proof = base64.b64decode(SHARD_PROOF)
+    assert proof.count(prefix) == 1
+    with pytest.raises(ProofError):
+        check_shard_proof(proof.replace(prefix, bytes(len(prefix))), MC_BLOCK_ID, SHARD_BLOCK_ID)
 
 
 def test_merkle_update_block(block):

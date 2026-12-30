@@ -67,13 +67,13 @@ def check_shard_proof(shard_proof: bytes, blk: BlockIdExt, shrd_blk: BlockIdExt)
     mc_block_cell = shard_proof_cells[0]
     mc_state_root = shard_proof_cells[1]
 
+    state_hash = check_block_header_proof(mc_block_cell[0], blk.root_hash, True)
     block_info = Block.deserialize(mc_block_cell[0].begin_parse()).info
 
     if not (block_info.seqno == blk.seqno and block_info.shard.workchain_id == blk.workchain):
         raise ProofError('block info mismatch')
 
     mc_state_hash = mc_state_root[0].get_hash(0)
-    state_hash = check_block_header_proof(mc_block_cell[0], blk.root_hash, True)
 
     if mc_state_hash != state_hash:
         raise ProofError('mc state hashes mismatch')
