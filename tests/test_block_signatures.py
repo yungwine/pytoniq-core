@@ -110,7 +110,12 @@ def test_simplex_notarize_vote():
         check_block_signatures(NODES, simplex_set(candidate, sign(message, KEYS)), BLOCK)
 
 
-@pytest.mark.parametrize('candidate', [b'', b'\x01\x02\x03\x04', tag('consensus.candidateId') + candidate_id(1, b'\x00' * 32)])
+@pytest.mark.parametrize('candidate', [
+    b'',
+    b'\x01\x02\x03\x04',
+    tag('consensus.candidateId') + candidate_id(1, b'\x00' * 32),
+    tag('consensus.simplex.voteSignatureSet') + b'\xff' * 4,  # vector longer than the data
+])
 def test_simplex_invalid_candidate(candidate):
     signature_set = simplex_set(candidate, sign(simplex_message(candidate), KEYS))
     with pytest.raises(ProofError, match='invalid candidate'):

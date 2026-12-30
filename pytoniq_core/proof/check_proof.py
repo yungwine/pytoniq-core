@@ -6,7 +6,7 @@ import typing
 from ..tlb.block import Block, ShardStateUnsplit
 from ..tlb.config import ValidatorDescr, CatchainConfig, ValidatorSet
 from ..tl.block import BlockId, BlockIdExt
-from ..tl.generator import TlGenerator, TlSchemas
+from ..tl.generator import TlError, TlGenerator, TlSchemas
 from ..crypto.signature import verify_sign
 from ..boc.tvm_bitarray import TvmBitarray
 from ..boc.exotic import CellTypes
@@ -132,7 +132,10 @@ def get_simplex_data_to_sign(signature_set: dict, blk: BlockIdExt) -> bytes:
     candidate = signature_set['candidate']
     if isinstance(candidate, bytes):
         candidate_len = len(candidate)
-        candidate, parsed_len = schemas.deserialize(candidate)
+        try:
+            candidate, parsed_len = schemas.deserialize(candidate)
+        except TlError as e:
+            raise ProofError('invalid candidate in simplex signature set') from e
         if parsed_len != candidate_len:
             raise ProofError('invalid candidate in simplex signature set')
     if not isinstance(candidate, dict) or candidate.get('@type') not in ('consensus.candidateHashDataOrdinary',
