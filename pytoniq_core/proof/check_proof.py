@@ -1,3 +1,4 @@
+import functools
 import hashlib
 import typing
 
@@ -5,6 +6,7 @@ import typing
 from ..tlb.block import Block, ShardStateUnsplit
 from ..tlb.config import ValidatorDescr, CatchainConfig, ValidatorSet
 from ..tl.block import BlockId, BlockIdExt
+from ..tl.generator import TlGenerator, TlSchemas
 from ..crypto.signature import verify_sign
 from ..boc.tvm_bitarray import TvmBitarray
 from ..boc.exotic import CellTypes
@@ -119,7 +121,44 @@ def calculate_node_id_short(pub_key: bytes):
     return hashlib.sha256(b'\xc6\xb4\x13H' + pub_key).digest()
 
 
-def check_block_signatures(nodes: typing.List[ValidatorDescr], signatures: typing.List[dict], blk: BlockIdExt):
+@functools.lru_cache(maxsize=1)
+def get_tl_schemas() -> TlSchemas:
+    return TlGenerator.with_default_schemas().generate()
+
+
+# https://github.com/ton-blockchain/ton/blob/master/crypto/block/signature-set.cpp
+def get_simplex_data_to_sign(signature_set: dict, blk: BlockIdExt) -> bytes:
+    candidate = signature_set['candidate']
+    if not isinstance(candidate, dict) or candidate.get('@type') not in ('consensus.candidateHashDataOrdinary',
+                                                                         'consensus.candidateHashDataEmpty'):
+        raise ProofError('invalid candidate in simplex signature set')
+    if BlockIdExt.from_dict(candidate['block']) != blk:
+        raise ProofError('candidate block mismatch in simplex signature set')
+
+    schemas = get_tl_schemas()
+    candidate_hash = hashlib.sha256(schemas.serialize(candidate['@type'], candidate)).hexdigest()
+    vote = {
+        '@type': 'consensus.simplex.finalizeVote',
+        'id': {'slot': signature_set['slot'], 'hash': candidate_hash}
+    }
+    return schemas.serialize('consensus.dataToSign', {'session_id': signature_set['session_id'], 'data': vote})
+
+
+def check_block_signatures(nodes: typing.List[ValidatorDescr], signatures: typing.Union[typing.List[dict], dict], blk: BlockIdExt):
+    """
+    :param nodes: validators of the block
+    :param signatures: liteServer.SignatureSet or a list of ordinary signatures
+    :param blk: signed block
+    """
+    to_sign = b'pn\x0b\xc5' + blk.root_hash + blk.file_hash  # bytes.fromhex('c50b6e70')[::-1] - magic
+    if isinstance(signatures, dict):
+        type_ = signatures.get('@type')
+        if type_ == 'liteServer.signatureSet.simplex':
+            to_sign = get_simplex_data_to_sign(signatures, blk)
+        elif type_ != 'liteServer.signatureSet.ordinary':
+            raise ProofError(f'unknown signature set type: {type_}')
+        signatures = signatures['signatures']
+
     node_map: typing.Dict[bytes, ValidatorDescr] = {}
 
     total_weight = 0
@@ -131,10 +170,10 @@ def check_block_signatures(nodes: typing.List[ValidatorDescr], signatures: typin
 
         node_map[calculate_node_id_short(node.public_key.pubkey)] = node
 
-    to_sign = b'pn\x0b\xc5' + blk.root_hash + blk.file_hash  # bytes.fromhex('c50b6e70')[::-1] - magic
     i = 0
     for sig in signatures:
-        node = node_map.get(bytes.fromhex(sig['node_id_short']))
+        node_id = bytes.fromhex(sig['node_id_short'])
+        node = node_map.get(node_id)
         i += 1
 
         if node is None:
