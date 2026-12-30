@@ -193,10 +193,10 @@ def check_block_signatures(nodes: typing.List[ValidatorDescr], signatures: typin
 
         signed_weight += node.weight
 
-    if signed_weight * 3 >= total_weight * 2:  # >= 2/3
+    if signed_weight * 3 > total_weight * 2:
         return
 
-    raise ProofError(f'Block {blk} has not been signed by 2/3 of validators')
+    raise ProofError(f'Block {blk} has not been signed by more than 2/3 of validators')
 
 
 def compute_validator_set(ccv_conf: CatchainConfig, blk: BlockIdExt, vset: ValidatorSet, cc_seqno: typing.Optional[int] = None):

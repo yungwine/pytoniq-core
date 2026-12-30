@@ -133,6 +133,18 @@ def test_not_enough_weight():
         check_block_signatures(NODES, signature_set, BLOCK)
 
 
+def test_exactly_two_thirds():
+    candidate = ordinary_candidate(BLOCK)
+    signature_set = simplex_set(candidate, sign(simplex_message(candidate), KEYS[:2]))
+    with pytest.raises(ProofError, match='has not been signed'):
+        check_block_signatures(NODES[:3], signature_set, BLOCK)
+
+
+def test_no_validators():
+    with pytest.raises(ProofError, match='has not been signed'):
+        check_block_signatures([], simplex_set(ordinary_candidate(BLOCK), []), BLOCK)
+
+
 def test_duplicate_signature():
     candidate = ordinary_candidate(BLOCK)
     with pytest.raises(ProofError, match='duplicate node'):
