@@ -4,6 +4,8 @@ import typing
 
 from ..tlb.block import Block, ShardStateUnsplit
 from ..tlb.config import ValidatorDescr, CatchainConfig, ValidatorSet
+from ..tlb.tlb import TlbError
+from ..tlb.utils import CompactMerkleUpdate
 from ..tl.block import BlockId, BlockIdExt
 from ..crypto.signature import verify_sign
 from ..boc.tvm_bitarray import TvmBitarray
@@ -29,14 +31,25 @@ def check_proof(cell: "Cell", hash_: bytes) -> None:
     return
 
 
+def get_new_state_hash(state_update: "Cell") -> bytes:
+    if state_update.type_ == CellTypes.merkle_update:
+        return state_update[1].get_hash(0)
+    try:
+        compact_update = CompactMerkleUpdate.deserialize(state_update)
+    except TlbError as e:
+        raise ProofError('Block header proof error: invalid state update') from e
+    if compact_update is None or state_update[1].type_ != CellTypes.merkle_proof:
+        raise ProofError('Block header proof error: invalid state update')
+    return compact_update.new_hash
+
+
 # https://github.com/ton-blockchain/ton/blob/master/crypto/block/check-proof.cpp
 def check_block_header_proof(root_cell: "Cell", block_hash: bytes, store_state_hash=False):
     root_hash = root_cell.get_hash(0)
     if root_hash != block_hash:
         raise ProofError('Block header proof error: hashes unmatch')
     if store_state_hash:
-        state_update = root_cell[2][1]
-        return state_update.get_hash(0)
+        return get_new_state_hash(root_cell[2])
     return
 
 
@@ -54,13 +67,13 @@ def check_shard_proof(shard_proof: bytes, blk: BlockIdExt, shrd_blk: BlockIdExt)
     mc_block_cell = shard_proof_cells[0]
     mc_state_root = shard_proof_cells[1]
 
+    state_hash = check_block_header_proof(mc_block_cell[0], blk.root_hash, True)
     block_info = Block.deserialize(mc_block_cell[0].begin_parse()).info
 
     if not (block_info.seqno == blk.seqno and block_info.shard.workchain_id == blk.workchain):
         raise ProofError('block info mismatch')
 
     mc_state_hash = mc_state_root[0].get_hash(0)
-    state_hash = check_block_header_proof(mc_block_cell[0], blk.root_hash, True)
 
     if mc_state_hash != state_hash:
         raise ProofError('mc state hashes mismatch')
